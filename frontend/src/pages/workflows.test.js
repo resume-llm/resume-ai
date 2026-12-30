@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import axios from "axios";
 import * as api from "../api/kanban";
 import ResumePage from "./ResumePage";
@@ -23,7 +23,7 @@ beforeEach(() => {
   api.listResumesForApplication.mockResolvedValue([]);
 });
 
-test("generation needs a description and keeps the warning when saving to Kanban", async () => {
+test("generation needs a description, warns about hidden text and saves to Kanban", async () => {
   axios.post.mockResolvedValue({ data: { markdown: "# Draft" } });
   api.createApplication.mockResolvedValue({ id: 3 });
   render(<ResumePage />);
@@ -49,4 +49,61 @@ test("a card shows suggested steps and its resume editor, then closes", async ()
   expect(screen.getByDisplayValue("Build tools")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(screen.queryByText("Markdown")).toBeNull();
+});
+
+const openEditor = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "Details" }));
+  fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+};
+
+test("opens the newest draft once and preserves edits across tabs", async () => {
+  api.listResumesForApplication.mockResolvedValue([
+    { markdown: "Latest", job_description: "Saved JD", created_at: "2026-06-16T12:00:00Z" },
+    { markdown: "Older" },
+  ]);
+  render(<KanbanPage />);
+  expect(api.listResumesForApplication).not.toHaveBeenCalled();
+  await openEditor();
+  const editor = await screen.findByDisplayValue("Latest");
+  expect(screen.getByDisplayValue("Saved JD")).toBeTruthy();
+  expect(screen.getByText(/Saved draft/)).toBeTruthy();
+  fireEvent.change(editor, { target: { value: "My changes" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "Details" }).pop());
+  fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+  expect(screen.getByDisplayValue("My changes")).toBeTruthy();
+  expect(api.listResumesForApplication).toHaveBeenCalledTimes(1);
+  expect(api.listResumesForApplication).toHaveBeenCalledWith(3);
+});
+
+test("a late draft cannot replace new text", async () => {
+  let finish;
+  api.listResumesForApplication.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  render(<KanbanPage />);
+  await openEditor();
+  fireEvent.change(screen.getByDisplayValue("Build tools"), { target: { value: "New JD" } });
+  await act(async () => finish([{ markdown: "Stale", job_description: "Old JD" }]));
+  expect(screen.getByDisplayValue("New JD")).toBeTruthy();
+  expect(screen.queryByDisplayValue("Stale")).toBeNull();
+});
+
+test("a previous card's late response cannot leak into a reopened editor", async () => {
+  let finish;
+  api.listResumesForApplication.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  api.listResumesForApplication.mockResolvedValue([{ markdown: "Current", job_description: null }]);
+  render(<KanbanPage />);
+  await openEditor();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await openEditor();
+  await screen.findByDisplayValue("Current");
+  await act(async () => finish([{ markdown: "Stale" }]));
+  expect(screen.getByDisplayValue("Current")).toBeTruthy();
+  expect(screen.getByDisplayValue("Build tools")).toBeTruthy();
+});
+
+test("a failed history request leaves the card description editable", async () => {
+  api.listResumesForApplication.mockRejectedValue(new Error("offline"));
+  render(<KanbanPage />);
+  await openEditor();
+  expect((await screen.findByRole("alert")).textContent).toMatch(/load saved drafts/);
+  expect(screen.getByDisplayValue("Build tools").disabled).toBe(false);
 });
