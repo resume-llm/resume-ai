@@ -1,7 +1,9 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { getBoards, getColumns, getApplications, moveApplication, updateApplication, aiSummarizeBoard, aiTagApplication, aiNextSteps, aiGenerateResume, createResume, createApplication, exportLatestResume, listResumesForApplication } from "../api/kanban";
 import "../styles/Kanban.css";
+
+const emptyAi = { loading: false, summary: "", tags: [], steps: [], notice: "", warnings: [] };
 
 const stripCodeFences = (md = "") => {
   if (!md) return "";
@@ -17,8 +19,9 @@ export default function KanbanPage() {
   const [error, setError] = useState(null);
   const [editing, setEditing] = useState({});
   const [selected, setSelected] = useState(null);
-  const [ai, setAi] = useState({ loading: false, summary: "", tags: [], steps: [], notice: "", warnings: [] });
+  const [ai, setAi] = useState(emptyAi);
   const [tab, setTab] = useState("details");
+  const draftRequested = useRef(false);
   const [resume, setResume] = useState({ jd: "", profile: "", markdown: "" });
 
   useEffect(() => {
@@ -77,7 +80,7 @@ export default function KanbanPage() {
     try {
       setAi((s) => ({ ...s, loading: true, warnings: [] }));
       const { markdown, warnings = [] } = await aiGenerateResume({ applicationId: selected.id, jobDescription: resume.jd, profile: resume.profile });
-      setResume((r) => ({ ...r, markdown: stripCodeFences(markdown) }));
+      setResume((r) => ({ ...r, savedAt: null, markdown: stripCodeFences(markdown) }));
       setAi((s) => ({ ...s, warnings }));
     } catch (e) {
       setError("AI resume generation failed");
@@ -184,14 +187,35 @@ export default function KanbanPage() {
   };
 
   const openDetails = (card) => {
+    draftRequested.current = false;
     setSelected(card);
-    setAi({ loading: false, summary: "", tags: [], steps: [] });
+    setAi(emptyAi);
     setTab("details");
     setResume({ jd: card.description || "", profile: "", markdown: "" });
   };
+  const openResume = async () => {
+    setTab("resume");
+    if (draftRequested.current) return;
+    draftRequested.current = true;
+    try {
+      // The API sorts newest first. Each edit or newly opened card creates
+      // a different object, so a late response cannot replace a newer draft.
+      const [latest] = await listResumesForApplication(selected.id);
+      if (!latest) return;
+      setResume(current => current !== resume ? current : {
+        ...current,
+        markdown: latest.markdown ?? "",
+        jd: latest.job_description || current.jd,
+        savedAt: latest.created_at,
+      });
+    } catch {
+      setResume(current => current !== resume ? current : { ...current, loadFailed: true });
+    }
+  };
+
   const closeDetails = () => {
     setSelected(null);
-    setAi({ loading: false, summary: "", tags: [], steps: [] });
+    setAi(emptyAi);
   };
 
   const runSummarize = async () => {
@@ -344,7 +368,7 @@ export default function KanbanPage() {
             </div>
             <div className="modal__tabs">
               <button className={`tab ${tab === "details" ? "active" : ""}`} onClick={() => setTab("details")}>Details</button>
-              <button className={`tab ${tab === "resume" ? "active" : ""}`} onClick={() => setTab("resume")}>Resume</button>
+              <button className={`tab ${tab === "resume" ? "active" : ""}`} onClick={openResume}>Resume</button>
             </div>
             <div className="modal__body">
               {tab === "details" && (<>
@@ -415,6 +439,8 @@ export default function KanbanPage() {
 
               {tab === "resume" && (
                 <>
+                  {resume.savedAt && <small>Saved draft from {new Date(resume.savedAt).toLocaleString()}</small>}
+                  {resume.loadFailed && <small role="alert">Could not load saved drafts. Reopen this card to retry.</small>}
                   <div className="kanban__input-group">
                     <label>Job Description</label>
                     <textarea className="kanban__textarea" rows={6} value={resume.jd} onChange={(e) => setResume({ ...resume, jd: e.target.value })} />
