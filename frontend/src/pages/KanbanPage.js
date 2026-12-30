@@ -3,6 +3,8 @@ import ReactMarkdown from "react-markdown";
 import { getBoards, getColumns, getApplications, moveApplication, updateApplication, aiSummarizeBoard, aiTagApplication, aiNextSteps, aiGenerateResume, createResume, createApplication, exportLatestResume, listResumesForApplication } from "../api/kanban";
 import "../styles/Kanban.css";
 
+const emptyAi = { loading: false, summary: "", tags: [], steps: [], notice: "", warnings: [] };
+
 const stripCodeFences = (md = "") => {
   if (!md) return "";
   const m = md.match(/^```[a-zA-Z]*\r?\n([\s\S]*?)\n?```\s*$/);
@@ -17,7 +19,7 @@ export default function KanbanPage() {
   const [error, setError] = useState(null);
   const [editing, setEditing] = useState({});
   const [selected, setSelected] = useState(null);
-  const [ai, setAi] = useState({ loading: false, summary: "", tags: [], steps: [], notice: "", warnings: [] });
+  const [ai, setAi] = useState(emptyAi);
   const [tab, setTab] = useState("details");
   const [resume, setResume] = useState({ jd: "", profile: "", markdown: "" });
 
@@ -185,13 +187,13 @@ export default function KanbanPage() {
 
   const openDetails = (card) => {
     setSelected(card);
-    setAi({ loading: false, summary: "", tags: [], steps: [] });
+    setAi(emptyAi);
     setTab("details");
     setResume({ jd: card.description || "", profile: "", markdown: "" });
   };
   const closeDetails = () => {
     setSelected(null);
-    setAi({ loading: false, summary: "", tags: [], steps: [] });
+    setAi(emptyAi);
   };
 
   const runSummarize = async () => {
