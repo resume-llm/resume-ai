@@ -149,3 +149,30 @@
   color: var(--muted-foreground);
   font-size: 13px;
 }
+
+.job-search {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.job-search summary {
+  cursor: pointer;
+}
+
+.job-search form,
+.job-search > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.job-search input,
+.job-search a {
+  min-width: 0;
+  flex: 1;
+}
+
+.job-search .btn {
+  flex-shrink: 0;
+}

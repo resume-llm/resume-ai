@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
+import JobSearch from "../components/JobSearch";
 import { getBoards, getColumns, createApplication, createResume } from "../api/kanban";
 import "../styles/Resume.css";
 import "../styles/Kanban.css";
@@ -132,9 +133,19 @@ export default function ResumePage() {
                 rows={9}
                 placeholder="Paste the job description here…"
                 value={jobDescription}
-                onChange={(e) => setJobDescription(e.target.value)}
+                onChange={(e) => {
+                  setJobDescription(e.target.value);
+                  if (!e.target.value) setAppCompany("");
+                }}
               />
             </div>
+
+            {!jobDescription && !generated && !loading && (
+              <JobSearch onSelect={job => {
+                setJobDescription([job.title, job.organization, job.url, job.description_text].join("\n"));
+                setAppCompany(job.organization || "");
+              }} />
+            )}
 
             <button
               className="btn resume-generate-btn"

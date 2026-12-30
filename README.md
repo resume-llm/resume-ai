@@ -59,6 +59,12 @@ curl -s http://localhost:8000/health
 4. Paste the job description and optional profile notes.
 5. Generate a draft, edit it, save it to the card, then export it.
 
+### Find a description by title
+
+On the Resume page, leave the job description empty and open **Find a US job description**. Search by title, check the employer link, then choose **Use description**. Review the text before generating a draft.
+
+Search sends only the title and result limit to The [Jobs API](https://thejobsapi.com/docs). It returns up to five matches from a free daily feed of 500 US jobs. No key is required. Pasting a description works without contacting the feed.
+
 ## Core Features
 
 - Kanban board for job application tracking (CRUD, move cards, inline edit)
